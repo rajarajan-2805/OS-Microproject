@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Disk Scheduling Visualizer</title>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            text-align: center;
+            background: linear-gradient(to right, #e3f2fd, #f4f4f4);
+            margin: 0;
+            padding: 0;
+        }
+
+        h1 {
+            color: #222;
+            margin-top: 20px;
+        }
+
+        input, select {
+            padding: 10px;
+            margin: 10px;
+            width: 260px;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            outline: none;
+        }
+
+        input:focus, select:focus {
+            border-color: #4CAF50;
+            box-shadow: 0 0 5px rgba(76, 175, 80, 0.5);
+        }
+
+        button {
+            padding: 12px;
+            width: 270px;
+            background: linear-gradient(45deg, #4CAF50, #66bb6a);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+        }
+
+        #result {
+            margin-top: 20px;
+            padding: 15px;
+        }
+
+        table {
+            margin: 20px auto;
+            border-collapse: collapse;
+            width: 70%;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0px 4px 10px rgba(0,0,0,0.1);
+        }
+
+        th {
+            background: #4CAF50;
+            color: white;
+            padding: 10px;
+        }
+
+        td {
+            padding: 10px;
+            border-bottom: 1px solid #ddd;
+        }
+
+        tr:hover {
+            background: #f1f1f1;
+        }
+
+        canvas {
+            margin-top: 30px;
+            background: white;
+            border-radius: 10px;
+            padding: 10px;
+            box-shadow: 0px 4px 10px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+
+<h1>Disk Scheduling Visualizer</h1>
+
+<input type="text" id="requests" placeholder="Enter Requests (98,183,37)">
+<br>
+
+<input type="number" id="head" placeholder="Enter Head Position">
+<br>
+
+<select id="algo">
+    <option value="fcfs">FCFS</option>
+    <option value="sstf">SSTF</option>
+    <option value="scan">SCAN</option>
+    <option value="cscan">C-SCAN</option>
+</select>
+<br>
+
+<button onclick="run()">Visualize</button>
+
+<div id="result"></div>
+
+<canvas id="chart" width="600" height="300"></canvas>
+
+<script>
+let chart;
+
+function run() {
+    let reqInput = document.getElementById("requests").value;
+    let head = parseInt(document.getElementById("head").value);
+    let algo = document.getElementById("algo").value;
+
+    if (!reqInput || isNaN(head)) {
+        alert("Please enter valid inputs");
+        return;
+    }
+
+    let requests = reqInput.split(",").map(Number);
+    let sequence = [];
+
+    if (algo === "fcfs") {
+        sequence = [head, ...requests];
+    }
+
+    else if (algo === "sstf") {
+        let temp = [...requests];
+        let current = head;
+        sequence.push(current);
+
+        while (temp.length > 0) {
+            let closest = temp.reduce((prev, curr) =>
+                Math.abs(curr - current) < Math.abs(prev - current) ? curr : prev
+            );
+
+            current = closest;
+            sequence.push(current);
+            temp.splice(temp.indexOf(closest), 1);
+        }
+    }
+
+    else if (algo === "scan") {
+        let diskSize = 200;
+        let left = requests.filter(r => r < head).sort((a, b) => b - a);
+        let right = requests.filter(r => r >= head).sort((a, b) => a - b);
+
+        sequence = [head, ...right, diskSize - 1, ...left];
+    }
+     else if (algo === "cscan") {
+        let diskSize = 200;
+        let left = requests.filter(r => r < head).sort((a, b) => a - b);
+        let right = requests.filter(r => r >= head).sort((a, b) => a - b);
+
+        sequence = [head, ...right, diskSize - 1, 0, ...left];
+    }
+
+    // Total head movement
+    let totalSeek = 0;
+    for (let i = 1; i < sequence.length; i++) {
+        totalSeek += Math.abs(sequence[i] - sequence[i - 1]);
+    }
+
+    displayResult(sequence, totalSeek);
+    drawGraph(sequence);
+}
+
+function displayResult(sequence, totalSeek) {
+    let html = `
+        <p><b>Seek Sequence:</b> ${sequence.join(" → ")}</p>
+        <p><b>Total Head Movement:</b> ${totalSeek}</p>
+
+        <table>
+            <tr>
+                <th>Step</th>
+                <th>Position</th>
+                <th>Movement</th>
+            </tr>
+    `;
+
+    for (let i = 1; i < sequence.length; i++) {
+        html += `
+            <tr>
+                <td>${i}</td>
+                <td>${sequence[i]}</td>
+                <td>${Math.abs(sequence[i] - sequence[i - 1])}</td>
+            </tr>
+        `;
+    }
+     html += "</table>";
+
+    document.getElementById("result").innerHTML = html;
+}
+
+function drawGraph(sequence) {
+
+    if (chart) chart.destroy();
+
+    let ctx = document.getElementById("chart").getContext("2d");
+
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: sequence.map((_, i) => "Step " + i),
+            datasets: [{
+                label: "Head Movement",
+                data: sequence,
+                fill: false,
+                tension: 0,
+                borderWidth: 2,
+                pointRadius: 5
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                x: {
+                    title: {
+                        display: true,
+                        text: "Steps"
+                    }
+                },
+                y: {
+                    title: {
+                        display: true,
+                        text: "Disk Position"
+                    },
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+}
+</script>
+
+</body>
+</html>
